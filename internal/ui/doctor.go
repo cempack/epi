@@ -406,15 +406,20 @@ func scanJunk(p *workspace.Project) ([]string, []cleanableFile) {
 // findStrays matches recent PDFs in ~/Downloads to projects and classifies each
 // as new, identical duplicate, or updated version.
 func findStrays(mods []*workspace.Module) []stray {
-	type key struct{ name, slug string }
-	projects := map[key]*workspace.Project{}
+	// One entry per project (not keyed by {name, remote}): remote-less projects
+	// sharing a name in different modules must not overwrite each other.
+	type target struct {
+		name, slug string
+		p          *workspace.Project
+	}
+	var projects []target
 	for _, m := range mods {
 		for _, p := range m.Projects {
 			slug := ""
 			if r, err := epitech.Parse(p.Git.Remote); err == nil {
 				slug = r.Slug
 			}
-			projects[key{p.Name, slug}] = p
+			projects = append(projects, target{p.Name, slug, p})
 		}
 	}
 	cands := subjects.Find(subjects.Downloads(), "", 120*24*time.Hour, 60)
@@ -423,7 +428,8 @@ func findStrays(mods []*workspace.Module) []stray {
 		base := filepath.Base(c.Path)
 		var best *workspace.Project
 		bestLen := 0
-		for k, p := range projects {
+		for _, k := range projects {
+			p := k.p
 			for _, s := range []string{k.name, k.slug} {
 				if l := len(epitech.Squash(s)); l > bestLen && subjects.Matches(s, base, c.Title) {
 					best, bestLen = p, l
