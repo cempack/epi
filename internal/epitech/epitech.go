@@ -128,8 +128,12 @@ func IsSnake(s string) bool { return snakeRe.MatchString(s) }
 
 // SubjectKind classifies a subject document from its filename and title text.
 // "" is the main subject; others become a "-kind" suffix on the filename.
+// Title text only decides the document types that announce themselves on
+// page 1 (bootstrap, kick-off, roadmap): words like "example" or "bonus" in
+// a main subject's tagline must not turn it into an extra.
 func SubjectKind(filename, text string) string {
-	s := strings.ToLower(filename + " " + text)
+	name := strings.ToLower(filename)
+	s := name + " " + strings.ToLower(text)
 	switch {
 	case strings.Contains(s, "bootstrap"):
 		return "bootstrap"
@@ -137,13 +141,13 @@ func SubjectKind(filename, text string) string {
 		return "kickoff"
 	case strings.Contains(s, "roadmap") || strings.Contains(s, "feuille de route") || strings.Contains(s, "feuille_de_route"):
 		return "roadmap"
-	case strings.Contains(s, "annexe") || strings.Contains(s, "annex") || strings.Contains(s, "appendix"):
+	case strings.Contains(name, "annexe") || strings.Contains(name, "annex") || strings.Contains(name, "appendix"):
 		return "annex"
-	case strings.Contains(s, "bonus"):
+	case strings.Contains(name, "bonus"):
 		return "bonus"
-	case strings.Contains(s, "slides") || strings.Contains(s, "presentation") || strings.Contains(s, "présentation"):
+	case strings.Contains(name, "slides") || strings.Contains(name, "presentation") || strings.Contains(name, "présentation"):
 		return "slides"
-	case strings.Contains(s, "example") || strings.Contains(s, "exemple"):
+	case strings.Contains(name, "example") || strings.Contains(name, "exemple"):
 		return "examples"
 	}
 	return ""
@@ -152,11 +156,15 @@ func SubjectKind(filename, text string) string {
 // KnownKinds lists the standard subject suffixes in display order.
 var KnownKinds = []string{"", "bootstrap", "kickoff", "roadmap", "annex", "bonus", "slides", "examples"}
 
-var trailingNumRe = regexp.MustCompile(`-(?:v?\d+)$`)
+var (
+	trailingNumRe = regexp.MustCompile(`-(?:v?\d+)$`)
+	numRe         = regexp.MustCompile(`^\d+$`)
+)
 
 // SubjectKindFromFile infers the kind of an already-filed subject given its
 // project name and base filename ("my_sudo-bootstrap.pdf" -> "bootstrap",
-// "my_sudo.pdf" -> "", "my_ls-bootstrap-2.pdf" -> "bootstrap").
+// "my_sudo.pdf" -> "", "my_ls-bootstrap-2.pdf" -> "bootstrap",
+// "my_sudo-2.pdf" -> "", a second copy of the main subject).
 func SubjectKindFromFile(project, filename string) string {
 	base := filename
 	if i := strings.LastIndex(base, "."); i > 0 {
@@ -167,8 +175,10 @@ func SubjectKindFromFile(project, filename string) string {
 	}
 	if strings.HasPrefix(base, project+"-") {
 		suf := strings.TrimPrefix(base, project+"-")
-		suf = trailingNumRe.ReplaceAllString(suf, "")
-		return suf
+		if numRe.MatchString(suf) {
+			return ""
+		}
+		return trailingNumRe.ReplaceAllString(suf, "")
 	}
 	return SubjectKind(filename, "")
 }

@@ -52,6 +52,9 @@ func TestSubjectKind(t *testing.T) {
 		{"project_bonus.pdf", "BONUS FEATURES"}:             "bonus",
 		{"presentation_slides.pdf", ""}:                     "slides",
 		{"star-examples.txt", ""}:                           "examples",
+		{"my_top.pdf", "MY_TOP_ < AN EXAMPLE OF TOP />"}:    "",
+		{"my_rpg.pdf", "MY_RPG_ < BONUS: PRESENTATION />"}:  "",
+		{"bootstrap.pdf", "< SEE THE ANNEX />"}:             "bootstrap",
 	}
 	for in, want := range cases {
 		if got := SubjectKind(in[0], in[1]); got != want {
@@ -71,6 +74,8 @@ func TestSubjectKindFromFileAndOrder(t *testing.T) {
 		{"my_printf", "my_printf-roadmap.pdf", "roadmap"},
 		{"star", "star-examples.txt", "examples"},
 		{"my_ls", "my_ls-custom.pdf", "custom"},
+		{"my_sudo", "my_sudo-2.pdf", ""},
+		{"my_sudo", "my_sudo-v2.pdf", "v2"},
 	}
 	for _, c := range cases {
 		if got := SubjectKindFromFile(c.proj, c.file); got != c.want {
