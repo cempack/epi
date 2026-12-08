@@ -173,7 +173,7 @@ func main() {
 	case "root":
 		fmt.Println(root)
 	case "list", "ls":
-		err = writeList(os.Stdout, os.Stderr, root)
+		err = writeList(os.Stdout, root)
 	case "version", "--version", "-v":
 		fmt.Println("epi " + version)
 	case "help", "--help", "-h":

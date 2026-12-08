@@ -3,10 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -29,7 +27,7 @@ func TestWriteListSortsByActivityWithSubjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := writeList(&out, io.Discard, root); err != nil {
+	if err := writeList(&out, root); err != nil {
 		t.Fatal(err)
 	}
 	var list []listProject
@@ -48,33 +46,5 @@ func TestWriteListSortsByActivityWithSubjects(t *testing.T) {
 	}
 	if list[1].Subjects == nil {
 		t.Fatal("subjects must be [] not null")
-	}
-}
-
-func TestWriteListSkipsNonUTF8Paths(t *testing.T) {
-	root := t.TempDir()
-	mod := filepath.Join(root, "tek1", "psu100_unix")
-	bad := "caf\xe9_project" // latin-1 e-acute: not valid UTF-8
-	for _, d := range []string{"my_ls", bad} {
-		if err := os.MkdirAll(filepath.Join(mod, d), 0o755); err != nil {
-			t.Skip("filesystem rejects non-UTF-8 names:", err)
-		}
-	}
-	var out, warn bytes.Buffer
-	if err := writeList(&out, &warn, root); err != nil {
-		t.Fatal(err)
-	}
-	if strings.ContainsRune(out.String(), '�') {
-		t.Fatalf("U+FFFD leaked into JSON: %s", out.String())
-	}
-	var list []listProject
-	if err := json.Unmarshal(out.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 1 || list[0].Name != "my_ls" {
-		t.Fatalf("list: %+v", list)
-	}
-	if !strings.Contains(warn.String(), "non-UTF-8") {
-		t.Fatalf("expected a warning, got %q", warn.String())
 	}
 }

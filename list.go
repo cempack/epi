@@ -2,11 +2,9 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"sort"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cempack/epi/internal/workspace"
 )
@@ -34,11 +32,8 @@ type listSubject struct {
 	Label string `json:"label"`
 }
 
-// writeList prints every project, most recently active first. Entries whose
-// name or path is not valid UTF-8 cannot be represented in JSON (they would
-// come out with U+FFFD and a wrong path), so they are skipped with a warning
-// on warn.
-func writeList(w, warn io.Writer, root string) error {
+// writeList prints every project, most recently active first.
+func writeList(w io.Writer, root string) error {
 	mods, err := workspace.Scan(root)
 	if err != nil {
 		return err
@@ -46,10 +41,6 @@ func writeList(w, warn io.Writer, root string) error {
 	out := []listProject{}
 	for _, m := range mods {
 		for _, p := range m.Projects {
-			if !utf8.ValidString(m.Tek + m.Dir + p.Name + p.Path) {
-				fmt.Fprintf(warn, "epi: list: skipping project with a non-UTF-8 path: %q\n", p.Path)
-				continue
-			}
 			item := listProject{
 				Name: p.Name, Path: p.Path, Module: m.Dir, Tek: m.Tek,
 				Subjects: []listSubject{}, InBootstrapPhase: p.InBootstrapPhase(), HasMain: p.HasMain,
@@ -59,10 +50,6 @@ func writeList(w, warn io.Writer, root string) error {
 				item.Bootstrap = p.Bootstrap.Dir
 			}
 			for _, s := range p.Subjects {
-				if !utf8.ValidString(s.Name + s.Path) {
-					fmt.Fprintf(warn, "epi: list: skipping subject with a non-UTF-8 path: %q\n", s.Path)
-					continue
-				}
 				item.Subjects = append(item.Subjects, listSubject{Name: s.Name, Path: s.Path, Kind: s.Kind, Label: s.Label})
 			}
 			out = append(out, item)

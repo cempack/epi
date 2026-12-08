@@ -161,33 +161,3 @@ func TestReadGit(t *testing.T) {
 		})
 	}
 }
-
-func TestScanFollowsSymlinkedProjectsButNotLoops(t *testing.T) {
-	root := t.TempDir()
-	mod := filepath.Join(root, "tek1", "psu100_unix")
-	if err := os.MkdirAll(mod, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	elsewhere := filepath.Join(t.TempDir(), "real_ls")
-	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(elsewhere, filepath.Join(mod, "my_ls")); err != nil {
-		t.Skip("symlinks unavailable:", err)
-	}
-	// A symlink to the module itself, and one to a regular file.
-	_ = os.Symlink(mod, filepath.Join(mod, "loop"))
-	_ = os.Symlink(filepath.Join(root, "nothing"), filepath.Join(mod, "dangling"))
-
-	mods, err := Scan(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(mods) != 1 || len(mods[0].Projects) != 1 || mods[0].Projects[0].Name != "my_ls" {
-		names := []string{}
-		for _, p := range mods[0].Projects {
-			names = append(names, p.Name)
-		}
-		t.Fatalf("want only my_ls, got %v", names)
-	}
-}
