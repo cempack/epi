@@ -245,7 +245,7 @@ func dashboard(root string) error {
 			}
 			waitKey()
 		case ui.ActPredeliver:
-			runInteractive(res.Path, "epitech-predeliver")
+			runInteractive(res.Path, "epitech", "predeliver")
 			waitKey()
 		case ui.ActEditor:
 			bin, args := editorCommand(os.Getenv("EDITOR"))

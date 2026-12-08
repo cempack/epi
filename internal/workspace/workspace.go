@@ -459,7 +459,7 @@ func FindProjects(mods []*Module, query string) []*Project {
 	return sub
 }
 
-// AllowedFilePath returns the file path where epitech-predeliver stores a
+// AllowedFilePath returns the file path where epitech predeliver stores a
 // project's remembered authorized-functions list.
 func AllowedFilePath(projectPath string) string {
 	dataHome := os.Getenv("XDG_DATA_HOME")

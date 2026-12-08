@@ -669,7 +669,7 @@ func RunSync(root string) error {
 // ---------------------------------------------------------------- allowed
 
 // RunAllowed extracts authorized/forbidden functions from a project's main
-// subject PDF and optionally saves them for epitech-predeliver.
+// subject PDF and optionally saves them for epitech predeliver.
 func RunAllowed(root, projectQuery string, save bool) error {
 	mods, err := workspace.Scan(root)
 	if err != nil {
@@ -715,7 +715,7 @@ func RunAllowed(root, projectQuery string, save bool) error {
 	if len(info.Allowed) > 0 {
 		dst := workspace.AllowedFilePath(proj.Path)
 		if !save {
-			say("  " + sMuted.Render("save for epitech-predeliver: ") + sKey.Render("epi allowed "+proj.Name+" --save"))
+			say("  " + sMuted.Render("save for epitech predeliver: ") + sKey.Render("epi allowed "+proj.Name+" --save"))
 		} else {
 			sorted := append([]string(nil), info.Allowed...)
 			sort.Strings(sorted)
@@ -726,7 +726,7 @@ func RunAllowed(root, projectQuery string, save bool) error {
 				return err
 			}
 			say("  " + sGreen.Render("✓ saved to ") + sText.Render(tilde(dst)))
-			say("  " + sMuted.Render("epitech-predeliver will now use this list automatically"))
+			say("  " + sMuted.Render("epitech predeliver will now use this list automatically"))
 		}
 	}
 	say("")

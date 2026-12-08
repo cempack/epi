@@ -26,7 +26,7 @@ const (
 	ActDoctor      // run the doctor
 	ActSubject     // file subjects for the selected project
 	ActBootstrap   // set up bootstrap/ for the selected project
-	ActPredeliver  // run epitech-predeliver on the selected project
+	ActPredeliver  // run epitech predeliver on the selected project
 	ActEditor      // open $EDITOR in the selected project
 	ActLazygit     // open lazygit in the selected project
 )
@@ -1088,7 +1088,7 @@ func (m *dashModel) viewHelpModal() string {
 	right := group("Project Tools", [][2]string{
 		{"e", "open in $EDITOR"},
 		{"L", "open lazygit"},
-		{"p", "run epitech-predeliver"},
+		{"p", "run epitech predeliver"},
 		{"w", "open repo on GitHub"},
 	}) + "\n" + group("Workspace", [][2]string{
 		{"n", "clone new project"},
