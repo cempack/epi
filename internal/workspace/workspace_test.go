@@ -161,3 +161,41 @@ func TestReadGit(t *testing.T) {
 		})
 	}
 }
+
+func TestScanFollowsSymlinkedProjects(t *testing.T) {
+	root := t.TempDir()
+	mod := filepath.Join(root, "tek1", "psu100_unix")
+	outside := filepath.Join(t.TempDir(), "elsewhere_proj")
+	for _, d := range []string{filepath.Join(mod, "real_proj"), outside} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(mod, "plain.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{
+		"linked_proj": outside,
+		"self_loop":   mod,  // the module itself: refused
+		"root_loop":   root, // an ancestor of the module: refused
+		"file_link":   file, // not a directory: refused
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(mod, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mods, err := Scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range mods[0].Projects {
+		names = append(names, p.Name)
+	}
+	got := strings.Join(names, ",")
+	if got != "linked_proj,real_proj" {
+		t.Fatalf("projects = %q, want linked_proj,real_proj", got)
+	}
+}

@@ -403,33 +403,59 @@ func scanJunk(p *workspace.Project) ([]string, []cleanableFile) {
 	return out, clean
 }
 
-// findStrays matches recent PDFs in ~/Downloads to projects and classifies each
-// as new, identical duplicate, or updated version.
-func findStrays(mods []*workspace.Module) []stray {
-	type key struct{ name, slug string }
-	projects := map[key]*workspace.Project{}
+// strayProject is a project plus the owner/name slug of its remote, if any.
+type strayProject struct {
+	p    *workspace.Project
+	slug string
+}
+
+// strayProjects indexes every project by its path. Keying by name and remote
+// slug would merge remote-less projects that share a name.
+func strayProjects(mods []*workspace.Module) map[string]strayProject {
+	out := map[string]strayProject{}
 	for _, m := range mods {
 		for _, p := range m.Projects {
 			slug := ""
 			if r, err := epitech.Parse(p.Git.Remote); err == nil {
 				slug = r.Slug
 			}
-			projects[key{p.Name, slug}] = p
+			out[p.Path] = strayProject{p: p, slug: slug}
 		}
 	}
+	return out
+}
+
+// strayOwner returns the project whose name or remote slug matches the file
+// best (longest match wins). Candidates are tried in path order, so ties are
+// deterministic.
+func strayOwner(projects map[string]strayProject, base string, title []string) *workspace.Project {
+	paths := make([]string, 0, len(projects))
+	for path := range projects {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	var best *workspace.Project
+	bestLen := 0
+	for _, path := range paths {
+		sp := projects[path]
+		for _, s := range []string{sp.p.Name, sp.slug} {
+			if l := len(epitech.Squash(s)); l > bestLen && subjects.Matches(s, base, title) {
+				best, bestLen = sp.p, l
+			}
+		}
+	}
+	return best
+}
+
+// findStrays matches recent PDFs in ~/Downloads to projects and classifies each
+// as new, identical duplicate, or updated version.
+func findStrays(mods []*workspace.Module) []stray {
+	projects := strayProjects(mods)
 	cands := subjects.Find(subjects.Downloads(), "", 120*24*time.Hour, 60)
 	var out []stray
 	for _, c := range cands {
 		base := filepath.Base(c.Path)
-		var best *workspace.Project
-		bestLen := 0
-		for k, p := range projects {
-			for _, s := range []string{k.name, k.slug} {
-				if l := len(epitech.Squash(s)); l > bestLen && subjects.Matches(s, base, c.Title) {
-					best, bestLen = p, l
-				}
-			}
-		}
+		best := strayOwner(projects, base, c.Title)
 		if best == nil {
 			continue
 		}

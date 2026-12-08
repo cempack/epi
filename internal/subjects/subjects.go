@@ -113,15 +113,16 @@ func Find(dir, slug string, maxAge time.Duration, limit int) []Candidate {
 		}
 		cands = append(cands, Candidate{Path: filepath.Join(dir, e.Name()), ModTime: info.ModTime()})
 	}
-	sort.Slice(cands, func(i, j int) bool { return cands[i].ModTime.After(cands[j].ModTime) })
-	if len(cands) > limit {
-		cands = cands[:limit]
-	}
+	// Read titles for every recent file before truncating: cutting by mtime
+	// first would hide an older subject behind newer unrelated PDFs.
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
 	for i := range cands {
 		wg.Add(1)
 		go func(c *Candidate) {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			c.Title = Title(c.Path)
 			base := filepath.Base(c.Path)
 			c.Kind = epitech.SubjectKind(base, strings.Join(c.Title, " "))
@@ -138,7 +139,11 @@ func Find(dir, slug string, maxAge time.Duration, limit int) []Candidate {
 		}
 	}
 	cands = kept
+	sort.Slice(cands, func(i, j int) bool { return cands[i].ModTime.After(cands[j].ModTime) })
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].Match && !cands[j].Match })
+	if len(cands) > limit {
+		cands = cands[:limit]
+	}
 	return cands
 }
 

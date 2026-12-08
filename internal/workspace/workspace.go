@@ -167,9 +167,9 @@ func Scan(root string) ([]*Module, error) {
 							m.Subjects = append(m.Subjects, filepath.Join(m.Path, "subjects", f.Name()))
 						}
 					}
-				case p.IsDir() && !strings.HasPrefix(p.Name(), "."):
+				case !strings.HasPrefix(p.Name(), ".") && isProjectDir(p, m.Path):
 					pr := &Project{Name: p.Name(), Path: filepath.Join(m.Path, p.Name()), Module: m}
-					if info, err := p.Info(); err == nil {
+					if info, err := os.Stat(pr.Path); err == nil {
 						pr.ModTime = info.ModTime()
 					}
 					m.Projects = append(m.Projects, pr)
@@ -204,12 +204,15 @@ func Scan(root string) ([]*Module, error) {
 			})
 		}
 	}
-	// Fan out: one goroutine per project, joined by a WaitGroup.
+	// Fan out over projects, at most 8 git processes at a time.
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
 	for _, p := range projects {
 		wg.Add(1)
 		go func(p *Project) {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			p.Git = ReadGit(p.Path)
 			p.HasMain = hasMainFiles(p.Path)
 			p.Bootstrap = readBootstrap(p.Path, p.Git.IsRepo)
@@ -223,6 +226,38 @@ func Scan(root string) ([]*Module, error) {
 		return moduleRank(mods[i]) < moduleRank(mods[j])
 	})
 	return mods, nil
+}
+
+// isProjectDir reports whether entry, found directly inside module folder
+// modPath, is a project folder. A symlink counts when it points at a directory,
+// unless that directory is the module itself or one of its ancestors: following
+// such a link would make the scan loop.
+func isProjectDir(entry fs.DirEntry, modPath string) bool {
+	if entry.IsDir() {
+		return true
+	}
+	if entry.Type()&fs.ModeSymlink == 0 {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(modPath, entry.Name()))
+	if err != nil {
+		return false
+	}
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+		return false
+	}
+	mod, err := filepath.EvalSymlinks(modPath)
+	if err != nil {
+		return false
+	}
+	if target == mod {
+		return false
+	}
+	ancestor := target
+	if !strings.HasSuffix(ancestor, string(filepath.Separator)) {
+		ancestor += string(filepath.Separator)
+	}
+	return !strings.HasPrefix(mod, ancestor)
 }
 
 // subjectOwner picks the project a subject file (without extension) belongs

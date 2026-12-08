@@ -2,9 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"os"
 	"sort"
+	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cempack/epi/internal/workspace"
 )
@@ -32,6 +36,22 @@ type listSubject struct {
 	Label string `json:"label"`
 }
 
+// validUTF8 reports whether every string is valid UTF-8. JSON encoding would
+// silently replace invalid bytes with U+FFFD, producing a wrong path.
+func validUTF8(ss ...string) bool {
+	for _, s := range ss {
+		if !utf8.ValidString(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// warnSkipped tells the user on stderr that a path was left out of the JSON.
+func warnSkipped(path string) {
+	fmt.Fprintf(os.Stderr, "epi: skipping %s: name is not valid UTF-8\n", strconv.Quote(path))
+}
+
 // writeList prints every project, most recently active first.
 func writeList(w io.Writer, root string) error {
 	mods, err := workspace.Scan(root)
@@ -41,6 +61,10 @@ func writeList(w io.Writer, root string) error {
 	out := []listProject{}
 	for _, m := range mods {
 		for _, p := range m.Projects {
+			if !validUTF8(p.Path, p.Name) {
+				warnSkipped(p.Path)
+				continue
+			}
 			item := listProject{
 				Name: p.Name, Path: p.Path, Module: m.Dir, Tek: m.Tek,
 				Subjects: []listSubject{}, InBootstrapPhase: p.InBootstrapPhase(), HasMain: p.HasMain,
@@ -50,6 +74,10 @@ func writeList(w io.Writer, root string) error {
 				item.Bootstrap = p.Bootstrap.Dir
 			}
 			for _, s := range p.Subjects {
+				if !validUTF8(s.Path, s.Name) {
+					warnSkipped(s.Path)
+					continue
+				}
 				item.Subjects = append(item.Subjects, listSubject{Name: s.Name, Path: s.Path, Kind: s.Kind, Label: s.Label})
 			}
 			out = append(out, item)
