@@ -17,6 +17,7 @@ import (
 
 	"github.com/cempack/epi/internal/epitech"
 	"github.com/cempack/epi/internal/remote"
+	"github.com/cempack/epi/internal/scaffold"
 	"github.com/cempack/epi/internal/subjects"
 	"github.com/cempack/epi/internal/workspace"
 )
@@ -219,14 +220,14 @@ func RunNew(root, arg string) error {
 		}
 	}
 
-	// Offer to scaffold bootstrap/ when a bootstrap subject is being filed.
-	initBootstrap := false
-	if pickedBootstrap {
-		initBootstrap = true
+	// A bootstrap subject means there's a bootstrap: set it up. Without one in
+	// ~/Downloads, ask (the PDF may come later).
+	initBootstrap := pickedBootstrap
+	if !pickedBootstrap {
 		if err := form(huh.NewGroup(
 			huh.NewConfirm().
-				Title("Create bootstrap/ directory inside the repo?").
-				Description("Adds bootstrap/ and ignores compiled bootstrap binaries in .gitignore.").
+				Title("Does " + name + " have a bootstrap?").
+				Description("Sets up bootstrap/ with a Makefile, src/main.c and include/bootstrap.h.").
 				Affirmative("Yes").
 				Negative("No").
 				Value(&initBootstrap),
@@ -246,7 +247,7 @@ func RunNew(root, arg string) error {
 		row(sMuted.Render("✦"), "module", sMuted.Render("new folder ")+sText.Render(modDir))
 	}
 	if initBootstrap {
-		row(sMuted.Render("⚙"), "bootstrap", sText.Render("bootstrap/ + .gitignore rules"))
+		row(sMuted.Render("⚙"), "bootstrap", sText.Render("bootstrap/ ")+sMuted.Render("Makefile, src/main.c, include/bootstrap.h"))
 	}
 	for src, dst := range plan {
 		row(sMuted.Render("▤"), "subject", sText.Render(filepath.Base(src))+sMuted.Render(" → ")+sText.Render(filepath.Base(dst)))
@@ -282,8 +283,9 @@ func RunNew(root, arg string) error {
 		return errCancelled
 	}
 	if initBootstrap {
-		_ = os.MkdirAll(filepath.Join(dest, "bootstrap"), 0o755)
-		_, _ = ensureGitignoreLines(dest, []string{"/bootstrap/bootstrap", "/bootstrap/*.o", "/bootstrap/a.out"})
+		if _, err := scaffold.Bootstrap(dest); err != nil {
+			say(sYellow.Render("  ● couldn't set up bootstrap/: ") + sMuted.Render(err.Error()))
+		}
 	}
 	var filed []string
 	for src, dst := range plan {

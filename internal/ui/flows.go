@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/huh"
 
 	"github.com/cempack/epi/internal/epitech"
+	"github.com/cempack/epi/internal/scaffold"
 	"github.com/cempack/epi/internal/subjects"
 	"github.com/cempack/epi/internal/workspace"
 )
@@ -303,40 +304,35 @@ func RunBootstrap(root, projectQuery string) error {
 		}
 	}
 
-	bdir := filepath.Join(proj.Path, "bootstrap")
-	if !proj.Bootstrap.HasDir {
-		if err := os.MkdirAll(bdir, 0o755); err != nil {
+	bdir := filepath.Join(proj.Path, scaffold.Dir)
+	if scaffold.IsSetUp(proj.Path) {
+		say(sMuted.Render("  ● already set up ") + sText.Render(tilde(bdir)))
+	} else {
+		written, err := scaffold.Bootstrap(proj.Path)
+		if err != nil {
 			return err
 		}
-		say(sGreen.Render("  ✓ created ") + sText.Render(tilde(bdir)))
-	} else {
-		say(sMuted.Render("  ● exists ") + sText.Render(tilde(bdir)))
-	}
-
-	// Offer .gitignore protection so compiled binaries or bootstrap scratch code
-	// don't trip Banana / moulinette.
-	var ignoreChoice string
-	if err := form(huh.NewGroup(
-		huh.NewSelect[string]().
-			Title(".gitignore for bootstrap/").
-			Description("Keep compiled binaries (or the whole bootstrap/) out of deliveries.").
-			Options(
-				huh.NewOption("Ignore binaries only (/bootstrap/bootstrap, *.o, a.out)", "bins"),
-				huh.NewOption("Ignore the whole /bootstrap/ folder", "all"),
-				huh.NewOption("Leave .gitignore unchanged", "skip"),
-			).
-			Value(&ignoreChoice),
-	)).Run(); err != nil {
-		return quiet(err)
-	}
-	switch ignoreChoice {
-	case "bins":
-		if added, err := ensureGitignoreLines(proj.Path, []string{"/bootstrap/bootstrap", "/bootstrap/*.o", "/bootstrap/a.out"}); err == nil && added > 0 {
-			say(sGreen.Render(fmt.Sprintf("  ✓ added %d rule(s) to .gitignore", added)))
+		for _, f := range written {
+			say(sGreen.Render("  ✓ created ") + sText.Render(f))
 		}
-	case "all":
-		if added, err := ensureGitignoreLines(proj.Path, []string{"/bootstrap/"}); err == nil && added > 0 {
-			say(sGreen.Render("  ✓ added /bootstrap/ to .gitignore"))
+
+		// bootstrap/.gitignore already skips its build files; the whole folder
+		// can stay out of the delivery repository too.
+		ignoreAll := false
+		if err := form(huh.NewGroup(
+			huh.NewConfirm().
+				Title("Keep bootstrap/ out of git entirely?").
+				Description("Adds /bootstrap/ to the project's .gitignore. Its build files are ignored either way.").
+				Affirmative("Yes").
+				Negative("No").
+				Value(&ignoreAll),
+		)).Run(); err != nil {
+			return quiet(err)
+		}
+		if ignoreAll {
+			if added, err := ensureGitignoreLines(proj.Path, []string{"/bootstrap/"}); err == nil && added > 0 {
+				say(sGreen.Render("  ✓ added /bootstrap/ to .gitignore"))
+			}
 		}
 	}
 

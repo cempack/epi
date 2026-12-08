@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/cempack/epi/internal/epitech"
+	"github.com/cempack/epi/internal/scaffold"
 	"github.com/cempack/epi/internal/workspace"
 )
 
@@ -365,7 +366,8 @@ func (m *dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "b":
 			if p := m.selected(); p != nil {
-				if p.Bootstrap.HasDir {
+				// An empty bootstrap/ (older epi made those) gets set up first.
+				if scaffold.IsSetUp(p.Path) {
 					m.result = DashResult{Action: ActCd, Path: p.Bootstrap.Dir}
 					return m, tea.Quit
 				}
@@ -913,6 +915,9 @@ func (m *dashModel) viewDetail(w, h int) string {
 			}
 			bootB.WriteString(strings.Join(bs, sFaint.Render(" · ")) + "\n")
 			hints := []string{KeyHint("b", "cd bootstrap/")}
+			if !scaffold.IsSetUp(p.Path) {
+				hints = []string{KeyHint("b", "set up bootstrap/")}
+			}
 			if p.BootstrapSubject() != nil {
 				hints = append(hints, KeyHint("B", "open PDF"))
 			}

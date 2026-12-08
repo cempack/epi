@@ -57,12 +57,12 @@ read/search subject PDFs, `pdftotext` (poppler).
 
 | | |
 |---|---|
-| `epi` | Interactive dashboard: browse projects by module or recent activity (`t`), collapse modules (`space`), `enter` to cd, `b` to cd into `bootstrap/` (or initialize it), `o` to open/pick any subject, `B` for bootstrap PDF, `s` to file subjects, `e` for `$EDITOR`, `L` for `lazygit`, `p` for `epitech-predeliver`, `D` for `~/Epitech/docs`, `r` to fetch all remotes, `/` to filter. |
-| `epi new [repo]` | Lists uncloned Epitech repos on GitHub (or resolves a name/slug/URL), clones it, files matching subjects from `~/Downloads`, and offers to set up `bootstrap/` + `.gitignore`. |
+| `epi` | Interactive dashboard: browse projects by module or recent activity (`t`), collapse modules (`space`), `enter` to cd, `b` to cd into `bootstrap/` (or set it up), `o` to open/pick any subject, `B` for bootstrap PDF, `s` to file subjects, `e` for `$EDITOR`, `L` for `lazygit`, `p` for `epitech-predeliver`, `D` for `~/Epitech/docs`, `r` to fetch all remotes, `/` to filter. |
+| `epi new [repo]` | Lists uncloned Epitech repos on GitHub (or resolves a name/slug/URL), clones it, files matching subjects from `~/Downloads`, and sets up `bootstrap/` when a bootstrap subject is filed (or asks whether there is one). |
 | `epi cd [query]` | Fuzzy-jump straight into a project (`epi cd radar`), module (`epi cd pool`), or bootstrap (`epi cd sudo/b`). |
 | `epi open [proj] [kind]` | Open a project's subject (`epi open sudo kickoff`, `epi open hunter boot`, `epi open sudo all`, or pick interactively). |
 | `epi subject [proj] [files...]` | File subjects from `~/Downloads` or explicit paths into a project, with kind/suffix selection (`main`, `bootstrap`, `kickoff`, `roadmap`, `annex`, `bonus`, `slides`, `examples`, or custom) and duplicate/update handling. |
-| `epi bootstrap [proj]` | Create/tidy `<project>/bootstrap/`, add `.gitignore` rules for compiled binaries (or all of `bootstrap/`), clean stray binaries, and open the bootstrap PDF. |
+| `epi bootstrap [proj]` | Set up `<project>/bootstrap/` (see below), optionally keep the whole folder out of git, clean stray binaries, and open the bootstrap PDF. |
 | `epi doctor` | Checks naming, placement, bootstrap hygiene (stray binaries or tracked `bootstrap/` in delivery repos), unsaved/behind work, clutter, bootstrap-only vs missing subjects, uncloned repos, and interactively files new/updated PDFs or cleans duplicates & junk. |
 | `epi allowed [proj] [--save]` | Extracts authorized/forbidden functions from the project's main subject PDF. With `--save`, writes the list directly for `epitech-predeliver`. |
 | `epi search <query>` | Concurrent full-text search across every filed subject PDF and `~/Epitech/docs`. |
@@ -79,6 +79,13 @@ read/search subject PDFs, `pdftotext` (poppler).
   subject titles keep them (`MY_LS`, `SETTING UP`). epi reads the first page of
   the subject and keeps the words that spell the repository's name: `my_ls`,
   `setting_up`.
+- **A light bootstrap.** `bootstrap/` gets a program and nothing else, in the
+  project's layout so a finished function moves across as is: a Makefile
+  (`all`, `clean`, `fclean`, `re`, `-g3`, an empty `LDLIBS`),
+  `include/bootstrap.h`, `src/main.c` and a `.gitignore` for its own build
+  files. Files already there are kept. It's the skeleton
+  [epitech.nvim](https://github.com/cempack/epitech.nvim)'s `:EpitechBootstrap`
+  and its VS Code extension's **New Bootstrap** write.
 - **Multiple subjects.** Subjects are ordered semantically (`main` → `bootstrap`
   → `kickoff` → `roadmap` → `annex` → `bonus` → `slides` → `examples`) and
   compared by SHA256 so `epi doctor` tells identical downloads apart from
