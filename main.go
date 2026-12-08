@@ -64,7 +64,7 @@ _epi() {
     'subject:File subjects for a project from ~/Downloads or paths'
     'bootstrap:Initialize or tidy bootstrap/ for a project'
     'open:Open a project subject PDF'
-    'docs:Open a reference doc from ~/Epitech/docs'
+    'docs:Open a reference doc from $EPI_ROOT/docs'
     'search:Full-text search across all filed subjects and docs'
     'sync:Fetch all repositories concurrently'
     'allowed:Extract authorized functions from a project subject PDF'
@@ -312,7 +312,7 @@ func help() {
 		{"epi open … --files", "…and show it selected in the file manager (-f)"},
 		{"epi subject [proj]", "file subject PDFs/docs from ~/Downloads or paths"},
 		{"epi bootstrap [proj]", "create/tidy bootstrap/ + .gitignore and open PDF"},
-		{"epi docs [query]", "open a reference PDF from ~/Epitech/docs"},
+		{"epi docs [query]", "open a reference PDF from $EPI_ROOT/docs (~/Epitech/docs)"},
 		{"epi search <query>", "full-text search across all filed subjects and docs"},
 	})
 	group(&b, "Scripting", [][2]string{

@@ -485,6 +485,37 @@ func RemoteName(url string) string {
 	return s
 }
 
+// WebURL is the remote's page in a browser: https://host/owner/repo from
+// an https or scp-style ssh URL, "" for anything else (a local path).
+func WebURL(remote string) string {
+	s := strings.TrimSuffix(strings.TrimSpace(remote), ".git")
+	switch {
+	case strings.HasPrefix(s, "https://"), strings.HasPrefix(s, "http://"):
+		if i := strings.Index(s, "@"); i >= 0 && i < strings.Index(s[8:], "/")+8 {
+			s = s[:strings.Index(s, "//")+2] + s[i+1:] // drop user:token@
+		}
+		return s
+	case strings.HasPrefix(s, "ssh://"):
+		s = strings.TrimPrefix(s, "ssh://")
+		if i := strings.Index(s, "@"); i >= 0 {
+			s = s[i+1:]
+		}
+		host, path, ok := strings.Cut(s, "/")
+		if !ok {
+			return ""
+		}
+		if h, _, ok := strings.Cut(host, ":"); ok {
+			host = h // a port
+		}
+		return "https://" + host + "/" + path
+	case strings.Contains(s, "@") && strings.Contains(s, ":") && !strings.Contains(s, "://"):
+		s = s[strings.Index(s, "@")+1:]
+		host, path, _ := strings.Cut(s, ":")
+		return "https://" + host + "/" + strings.TrimPrefix(path, "/")
+	}
+	return ""
+}
+
 // ModuleDir decides which folder a repo goes in. It reuses an existing folder
 // for the same code (so "psu100_unix" sticks even if the topic map changes),
 // and otherwise builds "<code>_<topic>". askTopic is only called for module

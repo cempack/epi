@@ -57,7 +57,7 @@ read/search subject PDFs, `pdftotext` (poppler).
 
 | | |
 |---|---|
-| `epi` | Interactive dashboard: browse projects by module or recent activity (`t`), collapse modules (`space`), `enter` to cd, `b` to cd into `bootstrap/` (or set it up), `o` to open/pick any subject, `f` to show it selected in the file manager, `B` for bootstrap PDF, `s` to file subjects, `e` for `$EDITOR`, `L` for `lazygit`, `p` for `epitech predeliver`, `D` for `~/Epitech/docs`, `r` to fetch all remotes, `/` to filter. |
+| `epi` | Interactive dashboard: browse projects by module or recent activity (`t`), collapse modules (`space` or `tab`), `enter` to cd, `b` to cd into `bootstrap/` (or set it up), `o` to open/pick any subject, `f` to show it selected in the file manager, `B` for bootstrap PDF, `s` to file subjects, `e` for `$EDITOR`, `L` for `lazygit`, `p` for `epitech predeliver`, `D` for the docs folder (`$EPI_ROOT/docs`), `w` to open the remote's page, `r` to fetch all remotes, `/` to filter. |
 | `epi new [repo]` | Lists uncloned Epitech repos on GitHub (or resolves a name/slug/URL), clones it, files matching subjects from `~/Downloads`, and sets up `bootstrap/` when a bootstrap subject is filed (or asks whether there is one). |
 | `epi cd [query]` | Fuzzy-jump straight into a project (`epi cd radar`), module (`epi cd pool`), or bootstrap (`epi cd sudo/b`). |
 | `epi list` | Every project as JSON, most recently active first (path, module, subjects, bootstrap, activity), for scripts. |

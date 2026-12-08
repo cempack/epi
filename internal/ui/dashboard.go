@@ -551,7 +551,7 @@ func (m *dashModel) openBootstrapSubject() {
 
 func (m *dashModel) openDocs() {
 	if len(m.docs) == 0 {
-		m.flash = sYellow.Render("no files in ~/Epitech/docs")
+		m.flash = sYellow.Render("no files in " + m.docsLabel())
 		return
 	}
 	if len(m.docs) == 1 {
@@ -568,8 +568,12 @@ func (m *dashModel) openWeb() {
 		m.flash = sYellow.Render("no remote configured")
 		return
 	}
-	url := "https://github.com/" + workspace.RemoteName(p.Git.Remote)
-	m.flash = openFlash(url, "GitHub")
+	url := workspace.WebURL(p.Git.Remote)
+	if url == "" {
+		m.flash = sYellow.Render("the remote has no web page: " + p.Git.Remote)
+		return
+	}
+	m.flash = openFlash(url, webName(url))
 }
 
 // ---------------------------------------------------------------- view
@@ -1022,8 +1026,8 @@ func (m *dashModel) viewDetail(w, h int) string {
 	if g.IsRepo {
 		actions = append(actions, KeyHint("p", "predeliver"))
 		actions = append(actions, KeyHint("L", "lazygit"))
-		if g.Remote != "" {
-			actions = append(actions, KeyHint("w", "github"))
+		if url := workspace.WebURL(g.Remote); url != "" {
+			actions = append(actions, KeyHint("w", strings.ToLower(webName(url))))
 		}
 	}
 	actionLine := ""
@@ -1045,7 +1049,7 @@ func (m *dashModel) viewDetail(w, h int) string {
 
 func (m *dashModel) viewDocsModal() string {
 	var b strings.Builder
-	b.WriteString(sFaint.Render("~/Epitech/docs") + "\n\n")
+	b.WriteString(sFaint.Render(m.docsLabel()) + "\n\n")
 	for i, doc := range m.docs {
 		num := sFaint.Render(fmt.Sprintf("%d ", i+1))
 		if i == m.pickCursor {
@@ -1074,7 +1078,7 @@ func (m *dashModel) viewHelpModal() string {
 		{"g / G", "top / bottom"},
 		{"enter", "cd into project"},
 		{"b", "bootstrap/ (cd or init)"},
-		{"space", "collapse / expand module"},
+		{"space · tab", "collapse / expand module (enter expands one)"},
 		{"t", "modules / recent view"},
 		{"/", "filter projects"},
 	}) + "\n" + group("Subjects & Docs", [][2]string{
@@ -1082,7 +1086,7 @@ func (m *dashModel) viewHelpModal() string {
 		{"f", "show the subject in the file manager"},
 		{"B", "open bootstrap PDF"},
 		{"s", "file subjects"},
-		{"D", "open ~/Epitech/docs"},
+		{"D", "open " + m.docsLabel()},
 	})
 
 	right := group("Project Tools", [][2]string{
@@ -1137,3 +1141,17 @@ func kindBadge(kind string) string {
 		return sMuted.Bold(true).Render(text)
 	}
 }
+
+// webName names the site a remote's page is on, for the hint and flash.
+func webName(url string) string {
+	switch {
+	case strings.Contains(url, "://github.com/"):
+		return "GitHub"
+	case strings.Contains(url, "gitlab"):
+		return "GitLab"
+	}
+	return "the web"
+}
+
+// docsLabel is the docs folder as the user would type it ($EPI_ROOT/docs).
+func (m *dashModel) docsLabel() string { return tilde(filepath.Join(m.root, "docs")) }
