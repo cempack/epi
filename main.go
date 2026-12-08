@@ -33,7 +33,7 @@ const bashCompletion = `_epi_complete() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="new doctor subject bootstrap open docs search sync allowed cd shell root completion version help"
+  cmds="new doctor subject bootstrap open docs search sync allowed cd list shell root completion version help"
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
     return
@@ -70,6 +70,7 @@ _epi() {
     'allowed:Extract authorized functions from a project subject PDF'
     'cd:Fuzzy-jump into a project or its bootstrap/ folder'
     'shell:Print the shell wrapper function'
+    'list:Every project as JSON (for scripts)'
     'root:Print the Epitech folder path'
     'completion:Print shell completion script (bash|zsh)'
     'version:Print epi version'
@@ -171,6 +172,8 @@ func main() {
 		fmt.Println(shellInit)
 	case "root":
 		fmt.Println(root)
+	case "list", "ls":
+		err = writeList(os.Stdout, root)
 	case "version", "--version", "-v":
 		fmt.Println("epi " + version)
 	case "help", "--help", "-h":
@@ -311,6 +314,9 @@ func help() {
 		{"epi bootstrap [proj]", "create/tidy bootstrap/ + .gitignore and open PDF"},
 		{"epi docs [query]", "open a reference PDF from ~/Epitech/docs"},
 		{"epi search <query>", "full-text search across all filed subjects and docs"},
+	})
+	group(&b, "Scripting", [][2]string{
+		{"epi list", "every project as JSON, most recently active first"},
 	})
 	group(&b, "Check & Sync", [][2]string{
 		{"epi doctor", "audit layout, bootstrap hygiene, git state, stray/dup PDFs"},
