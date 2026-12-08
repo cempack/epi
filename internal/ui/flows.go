@@ -401,7 +401,16 @@ func ensureGitignoreLines(repoPath string, want []string) (int, error) {
 // ------------------------------------------------------------------- open
 
 // RunOpen opens a project's subject PDF from the CLI (`epi open sudo kickoff`).
-func RunOpen(root, projectQuery, kindQuery string) error {
+// With files, each opened subject is also shown selected in the file manager.
+func RunOpen(root, projectQuery, kindQuery string, files bool) error {
+	open := func(path string) {
+		if err := openFile(path); err != nil {
+			say(sRed.Render("  ✗ couldn't open ") + sText.Render(filepath.Base(path)) + sMuted.Render(": "+err.Error()))
+		}
+		if files {
+			say("  " + revealFlash(path))
+		}
+	}
 	mods, err := workspace.Scan(root)
 	if err != nil {
 		return err
@@ -421,7 +430,7 @@ func RunOpen(root, projectQuery, kindQuery string) error {
 	}
 	if kindQuery == "all" {
 		for _, s := range proj.Subjects {
-			openFile(s.Path)
+			open(s.Path)
 		}
 		say(sGreen.Render(fmt.Sprintf("  ✓ opened %d subjects for %s", len(proj.Subjects), proj.Name)))
 		return nil
@@ -435,12 +444,12 @@ func RunOpen(root, projectQuery, kindQuery string) error {
 			}
 			return fmt.Errorf("no %q subject for %s (available: %s)", kindQuery, proj.Name, strings.Join(have, ", "))
 		}
-		openFile(s.Path)
+		open(s.Path)
 		say(sGreen.Render("  ✓ opened ") + sText.Render(s.Name))
 		return nil
 	}
 	if len(proj.Subjects) == 1 {
-		openFile(proj.Subjects[0].Path)
+		open(proj.Subjects[0].Path)
 		say(sGreen.Render("  ✓ opened ") + sText.Render(proj.Subjects[0].Name))
 		return nil
 	}
@@ -454,7 +463,7 @@ func RunOpen(root, projectQuery, kindQuery string) error {
 	)).Run(); err != nil {
 		return quiet(err)
 	}
-	openFile(choice)
+	open(choice)
 	say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(choice)))
 	return nil
 }

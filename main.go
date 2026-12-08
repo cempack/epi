@@ -126,7 +126,16 @@ func main() {
 	case "bootstrap", "boot":
 		err = ui.RunBootstrap(root, argAt(args, 1))
 	case "open", "pdf":
-		err = ui.RunOpen(root, argAt(args, 1), argAt(args, 2))
+		var rest []string
+		files := false
+		for _, a := range args[1:] {
+			if a == "--files" || a == "-f" {
+				files = true
+			} else {
+				rest = append(rest, a)
+			}
+		}
+		err = ui.RunOpen(root, argAt(rest, 0), argAt(rest, 1), files)
 	case "docs", "doc":
 		err = ui.RunDocs(root, argAt(args, 1))
 	case "search", "grep":
@@ -290,6 +299,7 @@ func help() {
 	})
 	group(&b, "Subjects & Bootstrap", [][2]string{
 		{"epi open [proj] [k]", "open a subject (main, bootstrap, kickoff, roadmap, all)"},
+		{"epi open … --files", "…and show it selected in the file manager (-f)"},
 		{"epi subject [proj]", "file subject PDFs/docs from ~/Downloads or paths"},
 		{"epi bootstrap [proj]", "create/tidy bootstrap/ + .gitignore and open PDF"},
 		{"epi docs [query]", "open a reference PDF from ~/Epitech/docs"},

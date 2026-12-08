@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -383,6 +382,8 @@ func (m *dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.result = DashResult{Action: ActSubject, Path: p.Path, Project: p.Name}
 				return m, tea.Quit
 			}
+		case "f":
+			m.revealSubject()
 		case "w":
 			m.openWeb()
 		case "D":
@@ -440,6 +441,11 @@ func (m *dashModel) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(filepath.Base(items[m.pickCursor]))
 		}
 		m.picking = pickNone
+	case "f":
+		if m.pickCursor >= 0 && m.pickCursor < len(items) {
+			m.flash = revealFlash(items[m.pickCursor])
+		}
+		m.picking = pickNone
 	case "a":
 		if m.picking == pickSubject {
 			for _, p := range items {
@@ -479,10 +485,6 @@ func (m *dashModel) pickerItems() []string {
 	return nil
 }
 
-func openFile(path string) {
-	_ = exec.Command("xdg-open", path).Start()
-}
-
 func (m *dashModel) openSubject() {
 	p := m.selected()
 	if p == nil || len(p.Subjects) == 0 {
@@ -496,6 +498,34 @@ func (m *dashModel) openSubject() {
 	}
 	m.picking = pickSubject
 	m.pickCursor = 0
+}
+
+// revealSubject shows the selected project's subject in the file manager,
+// or its subjects/ folder when there are several (the picker's f picks one).
+func (m *dashModel) revealSubject() {
+	p := m.selected()
+	if p == nil || len(p.Subjects) == 0 {
+		m.flash = sYellow.Render("no subjects filed") + sFaint.Render(" · press ") + sKey.Render("s") + sFaint.Render(" to file from ~/Downloads")
+		return
+	}
+	if len(p.Subjects) == 1 {
+		m.flash = revealFlash(p.Subjects[0].Path)
+		return
+	}
+	m.picking = pickSubject
+	m.pickCursor = 0
+}
+
+func revealFlash(path string) string {
+	selected, err := revealFile(path)
+	switch {
+	case err != nil:
+		return sRed.Render("✗ ") + sMuted.Render("couldn't open the file manager: ") + sText.Render(err.Error())
+	case selected:
+		return sGreen.Render("✓ ") + sMuted.Render("shown in files ") + sText.Render(filepath.Base(path))
+	default:
+		return sGreen.Render("✓ ") + sMuted.Render("opened its folder ") + sText.Render(tilde(filepath.Dir(path)))
+	}
 }
 
 func (m *dashModel) openBootstrapSubject() {
@@ -668,7 +698,7 @@ func (m *dashModel) viewScrollbar(h int) string {
 
 func (m *dashModel) viewFooter() string {
 	if m.picking == pickSubject {
-		return " " + joinKeys([][2]string{{"↑↓ / 1-9", "choose subject"}, {"enter", "open"}, {"a", "open all"}, {"esc", "back"}})
+		return " " + joinKeys([][2]string{{"↑↓ / 1-9", "choose subject"}, {"enter", "open"}, {"f", "show in files"}, {"a", "open all"}, {"esc", "back"}})
 	}
 	if m.editing {
 		matches := 0
@@ -933,7 +963,7 @@ func (m *dashModel) viewDetail(w, h int) string {
 	var subjB strings.Builder
 	subjTitle := "Subjects"
 	if m.picking == pickSubject {
-		subjTitle = "Subjects — pick one to open"
+		subjTitle = "Subjects — enter opens · f shows in files"
 	} else if len(p.Subjects) > 1 {
 		subjTitle = fmt.Sprintf("Subjects (%d)", len(p.Subjects))
 	}
@@ -967,6 +997,9 @@ func (m *dashModel) viewDetail(w, h int) string {
 		actions = append(actions, KeyHint("o", "pick subject"))
 	} else if len(p.Subjects) == 1 {
 		actions = append(actions, KeyHint("o", "open subject"))
+	}
+	if len(p.Subjects) > 0 {
+		actions = append(actions, KeyHint("f", "show in files"))
 	} else {
 		actions = append(actions, KeyHint("s", "file subject"))
 	}
@@ -1034,6 +1067,7 @@ func (m *dashModel) viewHelpModal() string {
 		{"/", "filter projects"},
 	}) + "\n" + group("Subjects & Docs", [][2]string{
 		{"o", "open or pick subject"},
+		{"f", "show the subject in the file manager"},
 		{"B", "open bootstrap PDF"},
 		{"s", "file subjects"},
 		{"D", "open ~/Epitech/docs"},
