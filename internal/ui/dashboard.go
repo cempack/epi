@@ -437,8 +437,7 @@ func (m *dashModel) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		if m.pickCursor >= 0 && m.pickCursor < len(items) {
-			openFile(items[m.pickCursor])
-			m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(filepath.Base(items[m.pickCursor]))
+			m.flash = openFlash(items[m.pickCursor], filepath.Base(items[m.pickCursor]))
 		}
 		m.picking = pickNone
 	case "f":
@@ -448,18 +447,20 @@ func (m *dashModel) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.picking = pickNone
 	case "a":
 		if m.picking == pickSubject {
-			for _, p := range items {
-				openFile(p)
-			}
 			m.flash = sGreen.Render("✓ ") + sMuted.Render(fmt.Sprintf("opened %d subjects", len(items)))
+			for _, p := range items {
+				if err := openFile(p); err != nil {
+					m.flash = openFlash(p, filepath.Base(p))
+					break
+				}
+			}
 			m.picking = pickNone
 		}
 	default:
 		if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 			idx := int(k[0] - '1')
 			if idx < len(items) {
-				openFile(items[idx])
-				m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(filepath.Base(items[idx]))
+				m.flash = openFlash(items[idx], filepath.Base(items[idx]))
 				m.picking = pickNone
 			}
 		}
@@ -492,8 +493,7 @@ func (m *dashModel) openSubject() {
 		return
 	}
 	if len(p.Subjects) == 1 {
-		openFile(p.Subjects[0].Path)
-		m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(p.Subjects[0].Name)
+		m.flash = openFlash(p.Subjects[0].Path, p.Subjects[0].Name)
 		return
 	}
 	m.picking = pickSubject
@@ -514,6 +514,14 @@ func (m *dashModel) revealSubject() {
 	}
 	m.picking = pickSubject
 	m.pickCursor = 0
+}
+
+// openFlash opens target and words the outcome for the status line.
+func openFlash(target, name string) string {
+	if err := openFile(target); err != nil {
+		return sRed.Render("✗ ") + sMuted.Render("couldn't open "+name+": ") + sText.Render(err.Error())
+	}
+	return sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(name)
 }
 
 func revealFlash(path string) string {
@@ -538,8 +546,7 @@ func (m *dashModel) openBootstrapSubject() {
 		m.flash = sYellow.Render("no bootstrap PDF filed") + sFaint.Render(" · press ") + sKey.Render("s") + sFaint.Render(" to file one")
 		return
 	}
-	openFile(s.Path)
-	m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(s.Name)
+	m.flash = openFlash(s.Path, s.Name)
 }
 
 func (m *dashModel) openDocs() {
@@ -548,8 +555,7 @@ func (m *dashModel) openDocs() {
 		return
 	}
 	if len(m.docs) == 1 {
-		openFile(m.docs[0])
-		m.flash = sGreen.Render("✓ ") + sMuted.Render("opened ") + sText.Render(filepath.Base(m.docs[0]))
+		m.flash = openFlash(m.docs[0], filepath.Base(m.docs[0]))
 		return
 	}
 	m.picking = pickDocs
@@ -563,8 +569,7 @@ func (m *dashModel) openWeb() {
 		return
 	}
 	url := "https://github.com/" + workspace.RemoteName(p.Git.Remote)
-	openFile(url)
-	m.flash = sGreen.Render("✓ ") + sMuted.Render("opened GitHub")
+	m.flash = openFlash(url, "GitHub")
 }
 
 // ---------------------------------------------------------------- view

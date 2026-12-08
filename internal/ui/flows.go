@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,6 +23,15 @@ import (
 func pickProject(mods []*workspace.Module, query, title string) (*workspace.Project, error) {
 	var pool []*workspace.Project
 	if query != "" {
+		// The dashboard hands over the selected project's path: two projects
+		// can share a name across modules.
+		for _, m := range mods {
+			for _, p := range m.Projects {
+				if p.Path == query {
+					return p, nil
+				}
+			}
+		}
 		hits := workspace.FindProjects(mods, query)
 		if len(hits) == 1 {
 			return hits[0], nil
@@ -113,9 +123,9 @@ func RunSubject(root, projectQuery string, files []string) error {
 	var sources []subjects.Candidate
 	if len(files) > 0 {
 		for _, f := range files {
-			abs, err := filepath.Abs(f)
-			if err != nil || !workspace.Exists(abs) {
-				return fmt.Errorf("file not found: %s", f)
+			abs, err := sourceFile(f)
+			if err != nil {
+				return err
 			}
 			title := subjects.Title(abs)
 			sources = append(sources, subjects.Candidate{
@@ -225,6 +235,10 @@ func RunSubject(root, projectQuery string, files []string) error {
 			ext = ".pdf"
 		}
 		dst := filepath.Join(subjDir, epitech.SubjectFile(proj.Name, kind, ext))
+		if samePath(c.Path, dst) {
+			say(sMuted.Render("  ● already filed as ") + sText.Render(tilde(dst)))
+			continue
+		}
 		if workspace.Exists(dst) {
 			if subjects.SameFile(c.Path, dst) {
 				rm := true
@@ -237,8 +251,11 @@ func RunSubject(root, projectQuery string, files []string) error {
 					return quiet(err)
 				}
 				if rm {
-					_ = os.Remove(c.Path)
-					say(sGreen.Render("  ✓ removed duplicate ") + sText.Render(filepath.Base(c.Path)))
+					if err := os.Remove(c.Path); err != nil {
+						say(sRed.Render("  ✗ ") + err.Error())
+					} else {
+						say(sGreen.Render("  ✓ removed duplicate ") + sText.Render(filepath.Base(c.Path)))
+					}
 				}
 				continue
 			}
@@ -281,6 +298,34 @@ func RunSubject(root, projectQuery string, files []string) error {
 	}
 	say("")
 	return nil
+}
+
+// sourceFile resolves a subject path given on the command line. Only regular
+// files can be filed: a directory would be renamed into subjects/ whole.
+func sourceFile(f string) (string, error) {
+	abs, err := filepath.Abs(f)
+	if err != nil {
+		return "", fmt.Errorf("file not found: %s", f)
+	}
+	info, err := os.Stat(abs)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("file not found: %s", f)
+	case !info.Mode().IsRegular():
+		return "", fmt.Errorf("not a file: %s", f)
+	}
+	return abs, nil
+}
+
+// samePath reports whether a and b are the same file on disk, so filing a
+// subject onto itself never deletes it as a duplicate.
+func samePath(a, b string) bool {
+	ia, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	ib, err := os.Stat(b)
+	return err == nil && os.SameFile(ia, ib)
 }
 
 // --------------------------------------------------------------- bootstrap
@@ -330,7 +375,9 @@ func RunBootstrap(root, projectQuery string) error {
 			return quiet(err)
 		}
 		if ignoreAll {
-			if added, err := ensureGitignoreLines(proj.Path, []string{"/bootstrap/"}); err == nil && added > 0 {
+			if added, err := ensureGitignoreLines(proj.Path, []string{"/bootstrap/"}); err != nil {
+				say(sRed.Render("  ✗ couldn't update .gitignore: ") + err.Error())
+			} else if added > 0 {
 				say(sGreen.Render("  ✓ added /bootstrap/ to .gitignore"))
 			}
 		}
@@ -358,8 +405,7 @@ func RunBootstrap(root, projectQuery string) error {
 		if err := form(huh.NewGroup(
 			huh.NewConfirm().Title("Open " + s.Name + "?").Value(&openNow),
 		)).Run(); err == nil && openNow {
-			openFile(s.Path)
-			say(sMuted.Render("  opened ") + sText.Render(s.Name))
+			sayOpened(s.Path)
 		}
 	} else {
 		say(sMuted.Render("  no bootstrap PDF filed yet — run ") + sText.Render("epi subject "+proj.Name))
@@ -370,7 +416,10 @@ func RunBootstrap(root, projectQuery string) error {
 
 func ensureGitignoreLines(repoPath string, want []string) (int, error) {
 	giPath := filepath.Join(repoPath, ".gitignore")
-	existing, _ := os.ReadFile(giPath)
+	existing, err := os.ReadFile(giPath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
 	have := map[string]bool{}
 	for _, line := range strings.Split(string(existing), "\n") {
 		have[strings.TrimSpace(line)] = true
@@ -388,12 +437,19 @@ func ensureGitignoreLines(repoPath string, want []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	var b strings.Builder
 	if len(existing) > 0 && !strings.HasSuffix(string(existing), "\n") {
-		_, _ = f.WriteString("\n")
+		b.WriteString("\n")
 	}
 	for _, line := range add {
-		_, _ = f.WriteString(line + "\n")
+		b.WriteString(line + "\n")
+	}
+	if _, err := f.WriteString(b.String()); err != nil {
+		f.Close()
+		return 0, err
+	}
+	if err := f.Close(); err != nil {
+		return 0, err
 	}
 	return len(add), nil
 }
@@ -403,13 +459,12 @@ func ensureGitignoreLines(repoPath string, want []string) (int, error) {
 // RunOpen opens a project's subject PDF from the CLI (`epi open sudo kickoff`).
 // With files, each opened subject is also shown selected in the file manager.
 func RunOpen(root, projectQuery, kindQuery string, files bool) error {
-	open := func(path string) {
-		if err := openFile(path); err != nil {
-			say(sRed.Render("  ✗ couldn't open ") + sText.Render(filepath.Base(path)) + sMuted.Render(": "+err.Error()))
-		}
+	open := func(path string) bool {
+		ok := sayOpened(path)
 		if files {
 			say("  " + revealFlash(path))
 		}
+		return ok
 	}
 	mods, err := workspace.Scan(root)
 	if err != nil {
@@ -432,7 +487,6 @@ func RunOpen(root, projectQuery, kindQuery string, files bool) error {
 		for _, s := range proj.Subjects {
 			open(s.Path)
 		}
-		say(sGreen.Render(fmt.Sprintf("  ✓ opened %d subjects for %s", len(proj.Subjects), proj.Name)))
 		return nil
 	}
 	if kindQuery != "" {
@@ -445,12 +499,10 @@ func RunOpen(root, projectQuery, kindQuery string, files bool) error {
 			return fmt.Errorf("no %q subject for %s (available: %s)", kindQuery, proj.Name, strings.Join(have, ", "))
 		}
 		open(s.Path)
-		say(sGreen.Render("  ✓ opened ") + sText.Render(s.Name))
 		return nil
 	}
 	if len(proj.Subjects) == 1 {
 		open(proj.Subjects[0].Path)
-		say(sGreen.Render("  ✓ opened ") + sText.Render(proj.Subjects[0].Name))
 		return nil
 	}
 	var opts []huh.Option[string]
@@ -464,8 +516,17 @@ func RunOpen(root, projectQuery, kindQuery string, files bool) error {
 		return quiet(err)
 	}
 	open(choice)
-	say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(choice)))
 	return nil
+}
+
+// sayOpened opens path and says whether it worked.
+func sayOpened(path string) bool {
+	if err := openFile(path); err != nil {
+		say(sRed.Render("  ✗ couldn't open ") + sText.Render(filepath.Base(path)) + sMuted.Render(": "+err.Error()))
+		return false
+	}
+	say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(path)))
+	return true
 }
 
 // ------------------------------------------------------------------- docs
@@ -485,8 +546,7 @@ func RunDocs(root, query string) error {
 			}
 		}
 		if len(hits) == 1 {
-			openFile(hits[0])
-			say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(hits[0])))
+			sayOpened(hits[0])
 			return nil
 		}
 		if len(hits) > 1 {
@@ -496,8 +556,7 @@ func RunDocs(root, query string) error {
 		}
 	}
 	if len(docs) == 1 {
-		openFile(docs[0])
-		say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(docs[0])))
+		sayOpened(docs[0])
 		return nil
 	}
 	var opts []huh.Option[string]
@@ -510,8 +569,7 @@ func RunDocs(root, query string) error {
 	)).Run(); err != nil {
 		return quiet(err)
 	}
-	openFile(choice)
-	say(sGreen.Render("  ✓ opened ") + sText.Render(filepath.Base(choice)))
+	sayOpened(choice)
 	return nil
 }
 
@@ -694,13 +752,17 @@ func ResolveCd(root, query string) (string, error) {
 		}
 	}
 	if q == "" {
-		if p := projectAtCwd(mods); p != nil && wantBoot {
-			if p.Bootstrap.HasDir {
-				return p.Bootstrap.Dir, nil
-			}
-			return "", fmt.Errorf("%s has no bootstrap/ folder", p.Name)
+		if !wantBoot {
+			return root, nil
 		}
-		return root, nil
+		p := projectAtCwd(mods)
+		if p == nil {
+			return "", errors.New("not inside a project: use epi cd <project>/b")
+		}
+		if p.Bootstrap.HasDir {
+			return p.Bootstrap.Dir, nil
+		}
+		return "", fmt.Errorf("%s has no bootstrap/ folder", p.Name)
 	}
 	// Module-level match (e.g. `epi cd pool` or `epi cd psu100`).
 	for _, m := range mods {

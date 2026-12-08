@@ -59,9 +59,13 @@ func RunDoctor(root string) error {
 		junk      = map[*workspace.Project][]string{}
 		cleanable []cleanableFile
 		netErr    error
+		scanErr   error
 	)
+	if _, err := os.Stat(root); err != nil {
+		return fmt.Errorf("no Epitech folder at %s (set EPI_ROOT)", root)
+	}
 	spin("Examining "+tilde(root), func() {
-		mods, _ = workspace.Scan(root)
+		mods, scanErr = workspace.Scan(root)
 		for _, m := range mods {
 			for _, p := range m.Projects {
 				items, rm := scanJunk(p)
@@ -71,6 +75,9 @@ func RunDoctor(root string) error {
 		}
 		strays = findStrays(mods)
 	})
+	if scanErr != nil {
+		return scanErr
+	}
 	idx := indexLocal(root)
 	spin("Checking GitHub for repos you haven't cloned", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)

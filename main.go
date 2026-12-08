@@ -232,12 +232,12 @@ func dashboard(root string) error {
 			_ = ui.RunDoctor(root) // report is already printed
 			waitKey()
 		case ui.ActSubject:
-			if err := ui.RunSubject(root, res.Project, nil); err != nil && err.Error() != "cancelled" {
+			if err := ui.RunSubject(root, res.Path, nil); err != nil && err.Error() != "cancelled" {
 				fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render("  ✗ "+err.Error()))
 			}
 			waitKey()
 		case ui.ActBootstrap:
-			if err := ui.RunBootstrap(root, res.Project); err != nil && err.Error() != "cancelled" {
+			if err := ui.RunBootstrap(root, res.Path); err != nil && err.Error() != "cancelled" {
 				fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render("  ✗ "+err.Error()))
 			}
 			waitKey()
@@ -245,17 +245,24 @@ func dashboard(root string) error {
 			runInteractive(res.Path, "epitech-predeliver")
 			waitKey()
 		case ui.ActEditor:
-			editor := os.Getenv("EDITOR")
-			if editor == "" {
-				editor = "nvim"
-			}
-			runInteractive(res.Path, editor, ".")
+			bin, args := editorCommand(os.Getenv("EDITOR"))
+			runInteractive(res.Path, bin, append(args, ".")...)
 		case ui.ActLazygit:
 			runInteractive(res.Path, "lazygit")
 		default:
 			return nil
 		}
 	}
+}
+
+// editorCommand splits $EDITOR like a shell would split plain words, so
+// "code --wait" runs code with --wait. Empty means nvim.
+func editorCommand(env string) (string, []string) {
+	f := strings.Fields(env)
+	if len(f) == 0 {
+		return "nvim", nil
+	}
+	return f[0], f[1:]
 }
 
 func runInteractive(dir, bin string, args ...string) {
