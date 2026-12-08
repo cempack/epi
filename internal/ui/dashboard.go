@@ -20,15 +20,15 @@ import (
 type Action int
 
 const (
-	ActNone Action = iota
-	ActCd          // print the selected path (for `cd "$(epi)"`)
-	ActNew         // launch the new-project wizard
-	ActDoctor      // run the doctor
-	ActSubject     // file subjects for the selected project
-	ActBootstrap   // set up bootstrap/ for the selected project
-	ActPredeliver  // run epitech predeliver on the selected project
-	ActEditor      // open $EDITOR in the selected project
-	ActLazygit     // open lazygit in the selected project
+	ActNone       Action = iota
+	ActCd                // print the selected path (for `cd "$(epi)"`)
+	ActNew               // launch the new-project wizard
+	ActDoctor            // run the doctor
+	ActSubject           // file subjects for the selected project
+	ActBootstrap         // set up bootstrap/ for the selected project
+	ActPredeliver        // run epitech predeliver on the selected project
+	ActEditor            // open $EDITOR in the selected project
+	ActLazygit           // open lazygit in the selected project
 )
 
 type DashResult struct {

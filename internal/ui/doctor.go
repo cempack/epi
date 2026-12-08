@@ -265,7 +265,7 @@ func RunDoctor(root string) error {
 			var action string
 			err := form(huh.NewGroup(
 				huh.NewSelect[string]().
-					Title(filepath.Base(s.src) + " differs from " + filepath.Base(s.dst)).
+					Title(filepath.Base(s.src)+" differs from "+filepath.Base(s.dst)).
 					Description("Same project and kind, different file contents.").
 					Options(
 						huh.NewOption("Replace "+rel(root, s.dst), "replace"),

@@ -262,7 +262,7 @@ func RunSubject(root, projectQuery string, files []string) error {
 			var clash string
 			if err := form(huh.NewGroup(
 				huh.NewSelect[string]().
-					Title(filepath.Base(dst) + " already exists (different content)").
+					Title(filepath.Base(dst)+" already exists (different content)").
 					Options(
 						huh.NewOption("Replace existing "+filepath.Base(dst), "replace"),
 						huh.NewOption("Keep both ("+filepath.Base(nextAvailablePath(dst))+")", "keep"),
