@@ -114,6 +114,10 @@ func RunDoctor(root string) error {
 				}
 			}
 			g := p.Git
+			if g.Err != "" {
+				work.items = append(work.items, finding{sRed.Render("!"), rel(root, p.Path) + sMuted.Render("  git status failed: "+g.Err)})
+				ok = false
+			}
 			if g.Ahead > 0 {
 				work.items = append(work.items, finding{sAccent.Render("↑"), rel(root, p.Path) + sMuted.Render(fmt.Sprintf("  %d commit(s) not pushed", g.Ahead))})
 				ok = false

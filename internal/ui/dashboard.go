@@ -575,6 +575,8 @@ func statusDot(g workspace.Git) string {
 	switch {
 	case !g.IsRepo:
 		return sFaint.Render("○")
+	case g.Err != "":
+		return sRed.Render("!")
 	case g.Ahead > 0:
 		return sAccent.Render("↑")
 	case g.Behind > 0:
@@ -592,6 +594,8 @@ func projectBadge(p *workspace.Project) string {
 		return Tag("bootstrap", cAccent)
 	case !g.IsRepo:
 		return Pill("local", cMuted)
+	case g.Err != "":
+		return Pill("git error", cRed)
 	case g.Ahead > 0:
 		return Pill(fmt.Sprintf("↑%d unpushed", g.Ahead), cAccent)
 	case g.Behind > 0:
@@ -889,6 +893,9 @@ func (m *dashModel) viewDetail(w, h int) string {
 		var st []string
 		if g.Clean() && g.Behind == 0 {
 			st = append(st, sGreen.Render("clean"))
+		}
+		if g.Err != "" {
+			st = append(st, sRed.Render(truncate(g.Err, max(w-30, 20))))
 		}
 		if g.Dirty > 0 {
 			st = append(st, sYellow.Render(fmt.Sprintf("%d modified", g.Dirty)))

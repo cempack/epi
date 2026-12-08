@@ -8,6 +8,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -58,9 +59,10 @@ type Git struct {
 	LastAuthor string
 	LastMsg    string
 	Remote     string
+	Err        string // why git status couldn't be read; the counts are unknown then
 }
 
-func (g Git) Clean() bool { return g.Dirty == 0 && g.Untracked == 0 && g.Ahead == 0 }
+func (g Git) Clean() bool { return g.Err == "" && g.Dirty == 0 && g.Untracked == 0 && g.Ahead == 0 }
 
 type Project struct {
 	Name      string
@@ -180,20 +182,19 @@ func Scan(root string) ([]*Module, error) {
 	// Attach subjects to projects and sort them semantically (main first,
 	// then bootstrap, kickoff, roadmap, extras).
 	for _, m := range mods {
-		for _, p := range m.Projects {
-			for _, s := range m.Subjects {
-				name := filepath.Base(s)
-				base := strings.TrimSuffix(name, filepath.Ext(name))
-				if base == p.Name || strings.HasPrefix(base, p.Name+"-") {
-					kind := epitech.SubjectKindFromFile(p.Name, name)
-					p.Subjects = append(p.Subjects, Subject{
-						Path:  s,
-						Name:  name,
-						Kind:  kind,
-						Label: epitech.SubjectLabel(kind),
-					})
-				}
+		for _, s := range m.Subjects {
+			name := filepath.Base(s)
+			if p := subjectOwner(m.Projects, strings.TrimSuffix(name, filepath.Ext(name))); p != nil {
+				kind := epitech.SubjectKindFromFile(p.Name, name)
+				p.Subjects = append(p.Subjects, Subject{
+					Path:  s,
+					Name:  name,
+					Kind:  kind,
+					Label: epitech.SubjectLabel(kind),
+				})
 			}
+		}
+		for _, p := range m.Projects {
 			sort.Slice(p.Subjects, func(i, j int) bool {
 				oi, oj := epitech.SubjectOrder(p.Subjects[i].Kind), epitech.SubjectOrder(p.Subjects[j].Kind)
 				if oi != oj {
@@ -222,6 +223,19 @@ func Scan(root string) ([]*Module, error) {
 		return moduleRank(mods[i]) < moduleRank(mods[j])
 	})
 	return mods, nil
+}
+
+// subjectOwner picks the project a subject file (without extension) belongs
+// to. The longest matching name wins, so "foo-bar-bootstrap" goes to project
+// "foo-bar", not to "foo" as a "bar-bootstrap" subject.
+func subjectOwner(projects []*Project, base string) *Project {
+	var best *Project
+	for _, p := range projects {
+		if (base == p.Name || strings.HasPrefix(base, p.Name+"-")) && (best == nil || len(p.Name) > len(best.Name)) {
+			best = p
+		}
+	}
+	return best
 }
 
 // ScanDocs returns sorted file paths inside <root>/docs/.
@@ -262,7 +276,7 @@ func readBootstrap(dir string, isRepo bool) Bootstrap {
 		}
 	}
 	_ = filepath.WalkDir(bdir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
 		name := d.Name()
@@ -277,7 +291,11 @@ func readBootstrap(dir string, isRepo bool) Bootstrap {
 var elfMagic = []byte{0x7f, 'E', 'L', 'F'}
 
 // IsELF reports whether path starts with the ELF executable/object header.
+// Anything but a regular file is not: opening a FIFO would block.
 func IsELF(path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return false
@@ -300,11 +318,23 @@ func moduleRank(m *Module) string {
 }
 
 func git(dir string, args ...string) string {
+	out, _ := gitErr(dir, args...)
+	return out
+}
+
+// gitErr is git with the failure kept, worded from git's own stderr.
+func gitErr(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
 	if err != nil {
-		return ""
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			if msg, _, _ := strings.Cut(strings.TrimSpace(string(ee.Stderr)), "\n"); msg != "" {
+				return "", errors.New(msg)
+			}
+		}
+		return "", err
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), nil
 }
 
 // ReadGit uses porcelain v2: a stable, machine-readable status format.
@@ -313,13 +343,19 @@ func ReadGit(dir string) Git {
 		return Git{}
 	}
 	g := Git{IsRepo: true, Remote: git(dir, "remote", "get-url", "origin")}
-	for _, line := range strings.Split(git(dir, "status", "--porcelain=v2", "--branch"), "\n") {
+	status, err := gitErr(dir, "status", "--porcelain=v2", "--branch")
+	if err != nil {
+		g.Err = err.Error()
+	}
+	hasAB := false
+	for _, line := range strings.Split(status, "\n") {
 		switch {
 		case strings.HasPrefix(line, "# branch.head "):
 			g.Branch = strings.TrimPrefix(line, "# branch.head ")
 		case strings.HasPrefix(line, "# branch.ab "):
 			f := strings.Fields(line)
 			if len(f) >= 4 {
+				hasAB = true
 				g.Ahead, _ = strconv.Atoi(strings.TrimPrefix(f[2], "+"))
 				g.Behind, _ = strconv.Atoi(strings.TrimPrefix(f[3], "-"))
 			}
@@ -328,6 +364,11 @@ func ReadGit(dir string) Git {
 		case len(line) > 1 && (line[0] == '1' || line[0] == '2' || line[0] == 'u'):
 			g.Dirty++
 		}
+	}
+	// Without an upstream git reports no ahead count: count the commits that
+	// no remote-tracking branch has instead (all of them on a fresh branch).
+	if err == nil && !hasAB && g.Remote != "" {
+		g.Ahead, _ = strconv.Atoi(git(dir, "rev-list", "--count", "HEAD", "--not", "--remotes"))
 	}
 	if log := git(dir, "log", "-1", "--format=%ct%x00%an%x00%s"); log != "" {
 		parts := strings.SplitN(log, "\x00", 3)
