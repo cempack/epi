@@ -365,8 +365,8 @@ func chooseRepo(idx localIndex, arg string) (remote.Repo, error) {
 				URL:    "https://github.com/" + r.Owner + "/" + r.Name}, nil
 		}
 	}
-	if listErr != nil && len(all) == 0 {
-		say(sYellow.Render("  ● GitHub unavailable: ") + sMuted.Render(listErr.Error()))
+	if listErr != nil {
+		say(sYellow.Render("  ● GitHub list incomplete: ") + sMuted.Render(listErr.Error()))
 	}
 
 	// Names already on disk, to flag duplicates like a second my_printf repo.

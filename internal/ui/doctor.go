@@ -165,8 +165,8 @@ func RunDoctor(root string) error {
 	for _, r := range uncl {
 		github.items = append(github.items, finding{"⎇", sText.Render(fmt.Sprintf("%-16s", epitech.SuggestName(r.Slug, hints))) + sMuted.Render(r.ModuleID()) + sFaint.Render("  "+r.Name)})
 	}
-	if netErr != nil && len(uncl) == 0 {
-		github.items = append(github.items, finding{"?", sFaint.Render("couldn't reach GitHub: " + netErr.Error())})
+	if netErr != nil {
+		github.items = append(github.items, finding{"?", sFaint.Render("couldn't list every GitHub repo: " + netErr.Error())})
 	}
 
 	// Report.

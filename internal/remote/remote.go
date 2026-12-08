@@ -5,9 +5,11 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +23,9 @@ type Repo struct {
 	URL       string    `json:"url"`
 	CreatedAt time.Time `json:"createdAt"`
 }
+
+// ghRun is swapped out in tests.
+var ghRun = gh
 
 func gh(ctx context.Context, args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, "gh", args...).Output()
@@ -42,7 +47,7 @@ func Orgs(ctx context.Context, extra []string) []string {
 			set[o] = true
 		}
 	}
-	if out, err := gh(ctx, "api", "user/orgs", "--jq", ".[].login"); err == nil {
+	if out, err := ghRun(ctx, "api", "user/orgs", "--paginate", "--jq", ".[].login"); err == nil {
 		for _, o := range strings.Fields(string(out)) {
 			if strings.Contains(strings.ToLower(o), "epitech") {
 				set[o] = true
@@ -57,25 +62,29 @@ func Orgs(ctx context.Context, extra []string) []string {
 	return orgs
 }
 
-// List fetches every Epitech-shaped repo from the orgs, newest first.
+// repoLimit caps the repos listed per org; gh lists the most recently
+// pushed first, so only old ones fall off.
+const repoLimit = 500
+
+// List fetches every Epitech-shaped repo from the orgs, newest first. When
+// some orgs fail or are cut at repoLimit, it returns what it could list along
+// with an error naming them.
 func List(ctx context.Context, orgs []string) ([]Repo, error) {
 	var (
-		mu    sync.Mutex
-		wg    sync.WaitGroup
-		all   []Repo
-		first error
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		all  []Repo
+		errs []error
 	)
 	for _, org := range orgs {
 		wg.Add(1)
 		go func(org string) {
 			defer wg.Done()
-			out, err := gh(ctx, "repo", "list", org, "--limit", "500", "--json", "name,sshUrl,url,createdAt")
+			out, err := ghRun(ctx, "repo", "list", org, "--limit", strconv.Itoa(repoLimit), "--json", "name,sshUrl,url,createdAt")
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				if first == nil {
-					first = err
-				}
+				errs = append(errs, fmt.Errorf("%s: %w", org, err))
 				return
 			}
 			var raw []struct {
@@ -84,8 +93,12 @@ func List(ctx context.Context, orgs []string) ([]Repo, error) {
 				URL       string    `json:"url"`
 				CreatedAt time.Time `json:"createdAt"`
 			}
-			if json.Unmarshal(out, &raw) != nil {
+			if err := json.Unmarshal(out, &raw); err != nil {
+				errs = append(errs, fmt.Errorf("%s: bad gh output: %w", org, err))
 				return
+			}
+			if len(raw) >= repoLimit {
+				errs = append(errs, fmt.Errorf("%s: only the %d most recently pushed repos were listed", org, repoLimit))
 			}
 			for _, r := range raw {
 				parsed, err := epitech.Parse(org + "/" + r.Name)
@@ -98,10 +111,15 @@ func List(ctx context.Context, orgs []string) ([]Repo, error) {
 	}
 	wg.Wait()
 	sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt.After(all[j].CreatedAt) })
-	if len(all) == 0 && first != nil {
-		return nil, first
+	if len(errs) == 0 {
+		return all, nil
 	}
-	return all, nil
+	msgs := make([]string, len(errs))
+	for i, e := range errs {
+		msgs[i] = e.Error()
+	}
+	sort.Strings(msgs)
+	return all, errors.New(strings.Join(msgs, "; "))
 }
 
 // CloneURL matches whatever protocol your existing clones use, so SSH users
