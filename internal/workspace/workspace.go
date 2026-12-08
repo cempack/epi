@@ -167,7 +167,7 @@ func Scan(root string) ([]*Module, error) {
 							m.Subjects = append(m.Subjects, filepath.Join(m.Path, "subjects", f.Name()))
 						}
 					}
-				case p.IsDir() && !strings.HasPrefix(p.Name(), "."):
+				case isProjectDir(m.Path, p) && !strings.HasPrefix(p.Name(), "."):
 					pr := &Project{Name: p.Name(), Path: filepath.Join(m.Path, p.Name()), Module: m}
 					if info, err := p.Info(); err == nil {
 						pr.ModTime = info.ModTime()
@@ -204,12 +204,15 @@ func Scan(root string) ([]*Module, error) {
 			})
 		}
 	}
-	// Fan out: one goroutine per project, joined by a WaitGroup.
+	// Fan out: one goroutine per project, at most 8 running git at once.
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
 	for _, p := range projects {
 		wg.Add(1)
 		go func(p *Project) {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			p.Git = ReadGit(p.Path)
 			p.HasMain = hasMainFiles(p.Path)
 			p.Bootstrap = readBootstrap(p.Path, p.Git.IsRepo)
@@ -223,6 +226,37 @@ func Scan(root string) ([]*Module, error) {
 		return moduleRank(mods[i]) < moduleRank(mods[j])
 	})
 	return mods, nil
+}
+
+// isProjectDir reports whether a directory entry of the module at modPath is a
+// project folder: a directory, or a symlink to one. A symlink pointing at the
+// module itself or one of its ancestors is refused so the tree cannot loop.
+func isProjectDir(modPath string, e os.DirEntry) bool {
+	if e.IsDir() {
+		return true
+	}
+	if e.Type()&os.ModeSymlink == 0 {
+		return false
+	}
+	link := filepath.Join(modPath, e.Name())
+	if info, err := os.Stat(link); err != nil || !info.IsDir() {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		return false
+	}
+	here, err := filepath.EvalSymlinks(modPath)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(target, here)
+	if err != nil {
+		return false
+	}
+	// here is inside target (or is target) when the relative path stays down.
+	loops := rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return !loops
 }
 
 // subjectOwner picks the project a subject file (without extension) belongs
