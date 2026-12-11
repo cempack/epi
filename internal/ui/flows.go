@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -83,11 +85,23 @@ func projectAtCwd(mods []*workspace.Module) *workspace.Project {
 	if err != nil {
 		return nil
 	}
-	cwd, _ = filepath.Abs(cwd)
+	return projectAt(mods, cwd)
+}
+
+// projectAt returns the project containing dir, if any. A path through a
+// symlink matches the project it leads to.
+func projectAt(mods []*workspace.Module, dir string) *workspace.Project {
+	dir, _ = filepath.Abs(dir)
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		real = dir
+	}
 	for _, m := range mods {
 		for _, p := range m.Projects {
-			if cwd == p.Path || strings.HasPrefix(cwd, p.Path+string(filepath.Separator)) {
-				return p
+			for _, d := range []string{dir, real} {
+				if d == p.Path || strings.HasPrefix(d, p.Path+string(filepath.Separator)) {
+					return p
+				}
 			}
 		}
 	}
@@ -731,6 +745,64 @@ func RunAllowed(root, projectQuery string, save bool) error {
 	}
 	say("")
 	return nil
+}
+
+// AllowedResult is `epi allowed --json`: what epitech predeliver reads.
+type AllowedResult struct {
+	Project   string   `json:"project"`
+	Path      string   `json:"path"`
+	Subject   string   `json:"subject"`
+	Allowed   []string `json:"allowed"`
+	Forbidden []string `json:"forbidden"`
+	Libraries []string `json:"libraries"` // allowed whole, other than CSFML: "math"
+	Note      string   `json:"note,omitempty"`
+}
+
+// AllowedJSON writes the authorized functions of a project's main subject
+// as JSON, for scripts: the project containing the current directory, or
+// the one query names (a path inside it, or a name matching one project).
+// It never prompts.
+func AllowedJSON(root, query string, w io.Writer) error {
+	mods, err := workspace.Scan(root)
+	if err != nil {
+		return err
+	}
+	var proj *workspace.Project
+	switch {
+	case query == "":
+		proj = projectAtCwd(mods)
+	case filepath.IsAbs(query):
+		proj = projectAt(mods, query)
+	default:
+		if hits := workspace.FindProjects(mods, query); len(hits) == 1 {
+			proj = hits[0]
+		}
+	}
+	if proj == nil {
+		if query == "" {
+			return errors.New("not inside a project epi knows")
+		}
+		return fmt.Errorf("no single project matches %q", query)
+	}
+	subj := proj.MainSubject()
+	if subj == nil {
+		return fmt.Errorf("no main subject filed for %s", proj.Name)
+	}
+	text, err := subjects.FullText(subj.Path)
+	if err != nil {
+		return fmt.Errorf("could not read %s (is pdftotext installed?): %w", subj.Name, err)
+	}
+	info := epitech.ParseAuthorized(text)
+	res := AllowedResult{Project: proj.Name, Path: proj.Path, Subject: subj.Path,
+		Allowed: info.Allowed, Forbidden: info.Forbidden, Libraries: info.Libraries, Note: info.Note}
+	for _, l := range []*[]string{&res.Allowed, &res.Forbidden, &res.Libraries} {
+		if *l == nil {
+			*l = []string{}
+		}
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(res)
 }
 
 // --------------------------------------------------------------------- cd

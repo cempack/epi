@@ -1,6 +1,9 @@
 package epitech
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	r, err := Parse("git@github.com:EpitechOrg-2026/G-PSU-100-TLS-1-1-myls-1.git")
@@ -110,5 +113,37 @@ func TestParseAuthorized(t *testing.T) {
 	got = ParseAuthorized(sudo)
 	if len(got.Forbidden) != 3 || got.Forbidden[2] != "system" || got.Note == "" {
 		t.Fatalf("forbidden parse failed: %+v", got)
+	}
+}
+
+// The wordings of the real subjects, as pdftotext gives them.
+func TestParseAuthorizedSubjects(t *testing.T) {
+	cases := []struct {
+		name, text string
+		allowed    []string
+		libraries  []string
+	}{
+		{"organized: the C list, not the TypeScript rules",
+			"language: C\nAuthorized functions: open, read, write, close, malloc, free\n\nIf you are a BACH student\n" +
+				"Authorized functions: anything native to TypeScript/Node.js, except:\n- built-in collections (Array, Map, Set, ...) to store your materials,\n",
+			[]string{"open", "read", "write", "close", "malloc", "free"}, nil},
+		{"my_printf: the whole libC is forbidden, except",
+			"The whole libC is forbidden, except va_start, va_end, va_arg, malloc, free and write.\n",
+			[]string{"va_start", "va_end", "va_arg", "malloc", "free", "write"}, nil},
+		{"my_sudo bootstrap: a bullet before the list",
+			"3 Allowed functions: getline, crypt, execlp\n3 link your program with -lcrypt\n",
+			[]string{"getline", "crypt", "execlp"}, nil},
+		{"my_hunter: (f)open and whole libraries",
+			"Authorized functions\nHere is the full list of authorized functions.\nfrom the C library\n3 malloc\n3 time (only with srand)\n3 (f)open\n" +
+				"from the CSFML library\nAll functions\nfrom the math library\nAll functions\nAny unspecified functions are de facto banned\n",
+			[]string{"malloc", "time", "open", "fopen", "sf*"}, []string{"math"}},
+		{"day12: a sentence with forbidden in it",
+			"The read of size 1 is forbidden.\nArrays and strings are forbidden for every task.\n", nil, nil},
+	}
+	for _, c := range cases {
+		got := ParseAuthorized(c.text)
+		if !slices.Equal(got.Allowed, c.allowed) || !slices.Equal(got.Libraries, c.libraries) {
+			t.Errorf("%s: allowed %v, libraries %v; want %v, %v", c.name, got.Allowed, got.Libraries, c.allowed, c.libraries)
+		}
 	}
 }

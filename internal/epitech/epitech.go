@@ -215,13 +215,37 @@ type AuthorizedInfo struct {
 	Allowed   []string // explicit function names/globs, e.g. "malloc", "sf*"
 	Forbidden []string // explicit forbidden functions when "all libc minus..."
 	Note      string   // summary note when a whole library is allowed
+	Libraries []string // libraries allowed whole, other than CSFML's sf*: "math"
 }
+
+// optPrefixRe is "(f)open": open and fopen.
+var optPrefixRe = regexp.MustCompile(`\(([a-z]+)\)([A-Za-z_][A-Za-z0-9_]*)`)
 
 var (
 	identRe     = regexp.MustCompile(`^[A-Za-z_*][A-Za-z0-9_*]*(?:\([0-9a-z]+\))?$`)
 	bulletRe    = regexp.MustCompile(`^(?:[•◦▪▫–—\-*]|3)\s+`)
 	manSuffixRe = regexp.MustCompile(`\([0-9a-z]+\)$`)
+	// "The whole libC is forbidden, except write, va_start, malloc and free."
+	exceptRe = regexp.MustCompile(`(?i)\bforbidden\b,?\s+except\s*:?\s+(.+)$`)
 )
+
+// listItems splits "open, read(2), malloc and free" into its names. ok is
+// false when an item isn't a single function name: the line is a sentence
+// ("anything native to TypeScript/Node.js, except:"), not a list.
+func listItems(s string) (items []string, ok bool) {
+	s = strings.ReplaceAll(s, " and ", ", ")
+	for _, it := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' }) {
+		it = strings.TrimRight(strings.TrimSpace(it), ".:")
+		if it == "" {
+			continue
+		}
+		if !identRe.MatchString(it) {
+			return nil, false
+		}
+		items = append(items, it)
+	}
+	return items, len(items) > 0
+}
 
 // ParseAuthorized extracts authorized/forbidden function rules from the full
 // pdftotext output of an Epitech subject PDF.
@@ -260,6 +284,7 @@ func ParseAuthorized(text string) AuthorizedInfo {
 
 	parseList := func(dst *[]string, seen map[string]bool, s string) int {
 		before := len(*dst)
+		s = optPrefixRe.ReplaceAllString(s, "$2 $1$2")
 		for _, tok := range strings.FieldsFunc(s, func(r rune) bool {
 			return r == ',' || r == ';' || r == ' ' || r == '\t'
 		}) {
@@ -268,21 +293,42 @@ func ParseAuthorized(text string) AuthorizedInfo {
 		return len(*dst) - before
 	}
 
+	// An inline list is only taken when it is one: every item a name.
+	strictList := func(dst *[]string, seen map[string]bool, s string) int {
+		items, ok := listItems(s)
+		if !ok {
+			return 0
+		}
+		before := len(*dst)
+		for _, it := range items {
+			addFn(dst, seen, it)
+		}
+		return len(*dst) - before
+	}
+
 	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
+		// "3 Allowed functions: getline, crypt" (a ✓ bullet) reads like the
+		// line without it.
+		line := bulletRe.ReplaceAllString(strings.TrimSpace(lines[i]), "")
 		low := strings.ToLower(line)
+
+		// "The whole libC is forbidden, except write, malloc and free."
+		if m := exceptRe.FindStringSubmatch(line); m != nil && strings.Contains(low, "libc") {
+			strictList(&info.Allowed, seenAllowed, m[1])
+			continue
+		}
 
 		// Inline "Forbidden functions: ..."
 		if strings.HasPrefix(low, "forbidden functions:") || strings.HasPrefix(low, "banned functions:") {
 			rest := strings.TrimSpace(line[strings.Index(line, ":")+1:])
-			parseList(&info.Forbidden, seenForbidden, rest)
+			strictList(&info.Forbidden, seenForbidden, rest)
 			// Continuation lines until blank or next heading.
 			for j := i + 1; j < len(lines) && j < i+6; j++ {
 				nxt := strings.TrimSpace(lines[j])
 				if nxt == "" || strings.Contains(nxt, ":") || strings.HasPrefix(nxt, "∇") || strings.HasPrefix(nxt, "$>") {
 					break
 				}
-				if parseList(&info.Forbidden, seenForbidden, nxt) == 0 {
+				if strictList(&info.Forbidden, seenForbidden, nxt) == 0 {
 					break
 				}
 			}
@@ -297,13 +343,18 @@ func ParseAuthorized(text string) AuthorizedInfo {
 				notes = append(notes, rest)
 				continue
 			}
-			parseList(&info.Allowed, seenAllowed, rest)
+			// organized: the C list, then the BACH students' TypeScript
+			// rules ("anything native to TypeScript/Node.js, except:"),
+			// which aren't a list and are skipped.
+			if strictList(&info.Allowed, seenAllowed, rest) == 0 {
+				continue
+			}
 			for j := i + 1; j < len(lines) && j < i+6; j++ {
 				nxt := strings.TrimSpace(lines[j])
 				if nxt == "" || strings.Contains(nxt, ":") {
 					break
 				}
-				if parseList(&info.Allowed, seenAllowed, nxt) == 0 {
+				if strictList(&info.Allowed, seenAllowed, nxt) == 0 {
 					break
 				}
 			}
@@ -337,6 +388,9 @@ func ParseAuthorized(text string) AuthorizedInfo {
 						notes = append(notes, "all CSFML (sf*)")
 					} else if curLib != "" {
 						notes = append(notes, "all "+curLib)
+						if lib := strings.TrimSpace(strings.TrimSuffix(curLib, "library")); lib != "c" {
+							info.Libraries = append(info.Libraries, lib)
+						}
 					} else {
 						notes = append(notes, "all functions")
 					}

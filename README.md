@@ -65,7 +65,7 @@ read/search subject PDFs, `pdftotext` (poppler).
 | `epi subject [proj] [files...]` | File subjects from `~/Downloads` or explicit paths into a project, with kind/suffix selection (`main`, `bootstrap`, `kickoff`, `roadmap`, `annex`, `bonus`, `slides`, `examples`, or custom) and duplicate/update handling. |
 | `epi bootstrap [proj]` | Set up `<project>/bootstrap/` (see below), optionally keep the whole folder out of git, clean stray binaries, and open the bootstrap PDF. |
 | `epi doctor` | Checks naming, placement, bootstrap hygiene (stray binaries or tracked `bootstrap/` in delivery repos), unsaved/behind work, clutter, bootstrap-only vs missing subjects, uncloned repos, and interactively files new/updated PDFs or cleans duplicates & junk. |
-| `epi allowed [proj] [--save]` | Extracts authorized/forbidden functions from the project's main subject PDF. With `--save`, writes the list directly for `epitech predeliver`. |
+| `epi allowed [proj] [--save] [--json]` | Extracts authorized/forbidden functions from the project's main subject PDF. With `--save`, writes the list directly for `epitech predeliver`; with `--json`, prints it for scripts without asking anything (`epitech predeliver` reads it on its own when no list is saved). |
 | `epi search <query>` | Concurrent full-text search across every filed subject PDF and `~/Epitech/docs`. |
 | `epi sync` | Runs `git fetch --all --prune` concurrently across all repos and reports behind/ahead counts. |
 | `epi docs [query]` | Open a reference PDF from `~/Epitech/docs`. |

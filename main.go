@@ -144,15 +144,22 @@ func main() {
 	case "sync", "fetch":
 		err = ui.RunSync(root)
 	case "allowed", "funcs":
-		proj, save := "", false
+		proj, save, asJSON := "", false, false
 		for _, a := range args[1:] {
-			if a == "--save" || a == "-s" {
+			switch {
+			case a == "--save" || a == "-s":
 				save = true
-			} else if proj == "" {
+			case a == "--json":
+				asJSON = true
+			case proj == "":
 				proj = a
 			}
 		}
-		err = ui.RunAllowed(root, proj, save)
+		if asJSON {
+			err = ui.AllowedJSON(root, proj, os.Stdout)
+		} else {
+			err = ui.RunAllowed(root, proj, save)
+		}
 	case "cd":
 		var dir string
 		dir, err = ui.ResolveCd(root, argAt(args, 1))
@@ -320,7 +327,7 @@ func help() {
 	})
 	group(&b, "Check & Sync", [][2]string{
 		{"epi doctor", "audit layout, bootstrap hygiene, git state, stray/dup PDFs"},
-		{"epi allowed [proj]", "parse authorized functions from subject (--save for predeliver)"},
+		{"epi allowed [proj]", "parse authorized functions from subject (--save, --json)"},
 		{"epi sync", "fetch all git repositories concurrently"},
 	})
 	group(&b, "Shell", [][2]string{
